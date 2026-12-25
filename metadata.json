@@ -1,0 +1,6 @@
+{
+  "name": "NOVA OS",
+  "description": "Mobile-first creator workspace with dashboard, AI Command Center, project manager, automation center, studio workspaces, job history, and integration settings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

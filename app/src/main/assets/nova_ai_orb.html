@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src data:; frame-src 'none';" />
+<title>NOVA 3D Orb</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .orb-stage {
+    position: relative;
+    width: 100%; height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    overflow: hidden;
+  }
+  #gl-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 50%;
+  }
+  /* CSS-only fallback (also used when WebGL 2 is unavailable or lost) */
+  .css-fallback {
+    position: relative;
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    display: none;
+    background:
+      radial-gradient(circle at 32% 26%, rgba(255,255,255,0.98) 0%, rgba(244,247,252,0.92) 34%, rgba(212,224,248,0.84) 68%, rgba(168,188,225,0.72) 100%);
+    box-shadow:
+      inset 0 2px 10px rgba(255,255,255,0.95),
+      inset -4px -6px 14px rgba(155,232,245,0.45),
+      inset 4px -4px 14px rgba(203,184,255,0.48),
+      0 0 18px rgba(168,240,209,0.28),
+      0 6px 16px rgba(10,12,18,0.42);
+    border: 1.5px solid rgba(255,255,255,0.82);
+  }
+  .css-fallback::before {
+    content: "";
+    position: absolute;
+    inset: -12%;
+    border-radius: 50%;
+    padding: 2px;
+    background: conic-gradient(
+      from 0deg,
+      rgba(155,232,245,0.72),
+      rgba(203,184,255,0.72),
+      rgba(246,196,219,0.58),
+      rgba(168,240,209,0.72),
+      rgba(155,232,245,0.72)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: novaSpin 7.5s linear infinite;
+  }
+  .css-fallback::after {
+    content: "";
+    position: absolute;
+    top: 16%;
+    left: 20%;
+    width: 34%;
+    height: 22%;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.72);
+    filter: blur(3px);
+    transform: rotate(-22deg);
+  }
+  .mode-css .css-fallback { display: block; }
+  .mode-css #gl-canvas { display: none; }
+  .paused .css-fallback::before { animation-play-state: paused; }
+  @keyframes novaSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  /* Gentle crisp sparkle glyph centered over orb */
+  .spark {
+    position: absolute;
+    width: 32%;
+    height: 32%;
+    pointer-events: none;
+    z-index: 3;
+    filter: drop-shadow(0 1px 2px rgba(10,12,18,0.18));
+  }
+</style>
+</head>
+<body>
+<div id="stage" class="orb-stage">
+  <canvas id="gl-canvas"></canvas>
+  <div class="css-fallback" aria-hidden="true"></div>
+  <svg class="spark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 2L14.2 8.6L21 10.8L14.2 13L12 19.6L9.8 13L3 10.8L9.8 8.6L12 2Z" fill="#0E121B" opacity="0.92"/>
+    <path d="M18.6 15.2L19.4 17.6L21.8 18.4L19.4 19.2L18.6 21.6L17.8 19.2L15.4 18.4L17.8 17.6L18.6 15.2Z" fill="#0E121B" opacity="0.65"/>
+  </svg>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('gl-canvas');
+  var paused = false;
+  var rafId = null;
+  var gl = null;
+  var usingCss = false;
+  var lastTime = 0;
+  var elapsed = 0;
+
+  function enableCssFallback(reason) {
+    usingCss = true;
+    stage.classList.add('mode-css');
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    window.__novaOrbMode = 'css:' + (reason || 'unavailable');
+  }
+
+  window.__novaSetPaused = function (isPaused) {
+    paused = !!isPaused;
+    if (paused) {
+      stage.classList.add('paused');
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else {
+      stage.classList.remove('paused');
+      if (!usingCss && gl && rafId === null) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(render);
+      }
+    }
+  };
+
+  window.__novaForceCss = function () {
+    enableCssFallback('manual');
+  };
+
+  document.addEventListener('visibilitychange', function () {
+    window.__novaSetPaused(document.hidden);
+  });
+
+  // WebGL 2 capability detection (gracefully falls back to CSS-only)
+  try {
+    gl = canvas.getContext('webgl2', {
+      alpha: true,
+      antialias: true,
+      depth: false,
+      stencil: false,
+      powerPreference: 'low-power',
+      preserveDrawingBuffer: false
+    });
+  } catch (e) {
+    gl = null;
+  }
+
+  if (!gl) {
+    enableCssFallback('no-webgl2');
+    return;
+  }
+
+  canvas.addEventListener('webglcontextlost', function (ev) {
+    ev.preventDefault();
+    enableCssFallback('context-lost');
+  }, false);
+
+  function compileShader(type, src) {
+    var shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      gl.deleteShader(shader);
+      return null;
+    }
+    return shader;
+  }
+
+  // Fullscreen quad shader rendering a translucent pearl-white 3D sphere + halo + restrained reflections
+  var orbVs = `#version 300 es
+    in vec2 aPos;
+    out vec2 vUv;
+    void main() {
+      vUv = aPos;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }`;
+
+  var orbFs = `#version 300 es
+    precision mediump float;
+    in vec2 vUv;
+    uniform float uTime;
+    uniform vec2 uTilt;
+    out vec4 fragColor;
+
+    void main() {
+      vec2 p = vUv;
+      float r = length(p);
+
+      // Subtle rotating iridescent halo ring around the pearl orb
+      float ringRadius = 0.86 + 0.015 * sin(uTime * 1.4);
+      float ringDist = abs(r - ringRadius);
+      float ringMask = smoothstep(0.055, 0.0, ringDist);
+      float ang = atan(p.y, p.x) + uTime * 0.68;
+
+      vec3 cCyan = vec3(0.608, 0.910, 0.961);      // #9BE8F5
+      vec3 cLav  = vec3(0.796, 0.722, 1.000);      // #CBB8FF
+      vec3 cMint = vec3(0.659, 0.941, 0.820);      // #A8F0D1
+      vec3 cPink = vec3(0.965, 0.769, 0.859);      // #F6C4DB
+
+      float w1 = 0.5 + 0.5 * sin(ang);
+      float w2 = 0.5 + 0.5 * sin(ang + 2.094);
+      float w3 = 0.5 + 0.5 * sin(ang + 4.188);
+      vec3 ringColor = normalize(cCyan * w1 + cLav * w2 + cMint * w3 + cPink * 0.35);
+
+      float orbRadius = 0.74;
+      float edgeSoft = smoothstep(orbRadius + 0.02, orbRadius - 0.02, r);
+
+      // Halo glow outside the sphere
+      float outerGlow = exp(-pow((r - ringRadius) * 6.5, 2.0)) * 0.34;
+      vec3 color = ringColor * (ringMask * 0.85 + outerGlow);
+      float alpha = clamp(ringMask * 0.82 + outerGlow, 0.0, 1.0);
+
+      if (r <= orbRadius + 0.02) {
+        vec2 sp = p / orbRadius;
+        float z = sqrt(max(0.0, 1.0 - dot(sp, sp)));
+        vec3 n = normalize(vec3(sp.x, sp.y, z));
+
+        // Gentle animated surface normal perturbation for liquid-pearl shimmer
+        float ripple = 0.025 * sin(n.x * 5.2 + uTime * 1.1) * cos(n.y * 4.8 - uTime * 0.9);
+        n = normalize(n + vec3(ripple + uTilt.x * 0.14, -ripple + uTilt.y * 0.14, 0.0));
+
+        vec3 viewDir = vec3(0.0, 0.0, 1.0);
+        float fresnel = pow(max(1.0 - max(dot(n, viewDir), 0.0), 0.0001), 2.3);
+
+        // Key light & cool rim light
+        vec3 light1 = normalize(vec3(-0.55, 0.68, 0.85));
+        vec3 light2 = normalize(vec3(0.62, -0.45, 0.55));
+        float diff1 = max(dot(n, light1), 0.0);
+        float spec1 = pow(max(dot(reflect(-light1, n), viewDir), 0.0001), 28.0);
+        float spec2 = pow(max(dot(reflect(-light2, n), viewDir), 0.0001), 14.0);
+
+        // Iridescent thin-film sheen blending cyan, lavender, mint, soft pink
+        float shift = n.x * 1.1 - n.y * 0.9 + uTime * 0.42;
+        vec3 iri = mix(cCyan, cLav, 0.5 + 0.5 * sin(shift));
+        iri = mix(iri, cMint, 0.42 + 0.35 * sin(shift + 2.1));
+        iri = mix(iri, cPink, 0.22 + 0.20 * cos(shift - 1.3));
+
+        // Pearl-white base surface
+        vec3 pearl = vec3(0.955, 0.968, 0.992);
+        vec3 body = pearl * (0.76 + 0.24 * diff1);
+        body = mix(body, iri, fresnel * 0.58 + 0.10);
+        body += vec3(1.0) * spec1 * 0.72;
+        body += iri * spec2 * 0.28;
+
+        // Delicate rim highlight for crystal depth
+        body += mix(vec3(1.0), iri, 0.4) * smoothstep(0.68, 0.98, fresnel) * 0.45;
+
+        color = mix(color, body, edgeSoft);
+        alpha = max(alpha, edgeSoft * 0.95);
+      }
+
+      fragColor = vec4(color * alpha, alpha);
+    }`;
+
+  // Restrained 3D orbiting particle system
+  var ptVs = `#version 300 es
+    precision mediump float;
+    in vec3 aSeed;
+    uniform float uTime;
+    out float vAlpha;
+    out float vHue;
+    void main() {
+      float angle = aSeed.x + uTime * (0.28 + aSeed.z * 0.22);
+      float elev = aSeed.y + sin(uTime * 0.9 + aSeed.x * 3.0) * 0.18;
+      float rad = 0.80 + 0.11 * sin(uTime * 1.2 + aSeed.z * 6.28);
+      vec2 pos = vec2(cos(angle), sin(angle) * 0.72 + elev * 0.25) * rad;
+      gl_Position = vec4(pos, 0.0, 1.0);
+      gl_PointSize = 2.0 + aSeed.z * 2.2;
+      float depth = 0.5 + 0.5 * sin(angle);
+      vAlpha = (0.28 + 0.48 * depth) * (0.7 + 0.3 * sin(uTime * 1.8 + aSeed.x));
+      vHue = aSeed.z;
+    }`;
+
+  var ptFs = `#version 300 es
+    precision mediump float;
+    in float vAlpha;
+    in float vHue;
+    out vec4 fragColor;
+    void main() {
+      vec2 c = gl_PointCoord - vec2(0.5);
+      float d = length(c);
+      if (d > 0.5) discard;
+      float soft = smoothstep(0.5, 0.0, d);
+      vec3 cCyan = vec3(0.608, 0.910, 0.961);
+      vec3 cLav  = vec3(0.796, 0.722, 1.000);
+      vec3 cMint = vec3(0.659, 0.941, 0.820);
+      vec3 col = vHue < 0.33 ? cCyan : (vHue < 0.66 ? cLav : cMint);
+      col = mix(col, vec3(1.0), 0.35);
+      float a = soft * vAlpha;
+      fragColor = vec4(col * a, a);
+    }`;
+
+  function createProgram(vsSrc, fsSrc) {
+    var vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    var fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    var prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      return null;
+    }
+    return prog;
+  }
+
+  var orbProg = createProgram(orbVs, orbFs);
+  var ptProg = createProgram(ptVs, ptFs);
+  if (!orbProg || !ptProg) {
+    enableCssFallback('shader-error');
+    return;
+  }
+
+  // Quad buffer
+  var quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+  // Restrained particle seeds (24 tiny orbits)
+  var particleCount = 24;
+  var seeds = new Float32Array(particleCount * 3);
+  for (var i = 0; i < particleCount; i++) {
+    seeds[i * 3 + 0] = (i / particleCount) * Math.PI * 2;
+    seeds[i * 3 + 1] = ((i * 7) % 11) / 10.0 * 2.0 - 1.0;
+    seeds[i * 3 + 2] = ((i * 13) % 17) / 17.0;
+  }
+  var ptBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+
+  var uOrbTime = gl.getUniformLocation(orbProg, 'uTime');
+  var uOrbTilt = gl.getUniformLocation(orbProg, 'uTilt');
+  var aOrbPos = gl.getAttribLocation(orbProg, 'aPos');
+
+  var uPtTime = gl.getUniformLocation(ptProg, 'uTime');
+  var aPtSeed = gl.getAttribLocation(ptProg, 'aSeed');
+
+  function resize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    var h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  window.__novaOrbMode = 'webgl2';
+
+  function render(now) {
+    if (paused || usingCss) {
+      rafId = null;
+      return;
+    }
+    try {
+      if (!gl || (gl.isContextLost && gl.isContextLost())) {
+        enableCssFallback('context-lost');
+        return;
+      }
+      var dt = Math.min((now - lastTime) * 0.001, 0.05);
+      lastTime = now;
+      elapsed += dt;
+
+      resize();
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      // Draw pearl-white 3D sphere + halo
+      gl.useProgram(orbProg);
+      gl.uniform1f(uOrbTime, elapsed);
+      gl.uniform2f(uOrbTilt, Math.sin(elapsed * 0.5) * 0.35, Math.cos(elapsed * 0.42) * 0.35);
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.enableVertexAttribArray(aOrbPos);
+      gl.vertexAttribPointer(aOrbPos, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // Draw restrained orbiting particles
+      gl.useProgram(ptProg);
+      gl.uniform1f(uPtTime, elapsed);
+      gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf);
+      gl.enableVertexAttribArray(aPtSeed);
+      gl.vertexAttribPointer(aPtSeed, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, particleCount);
+
+      rafId = requestAnimationFrame(render);
+    } catch (e) {
+      enableCssFallback('render-exception');
+    }
+  }
+
+  lastTime = performance.now();
+  rafId = requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

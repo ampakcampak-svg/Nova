@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">NOVA OS</string>
+    <string name="tagline">Creator Operating System</string>
+    <string name="phase_badge">PHASE 1</string>
+    <string name="sign_in_headline">Command Your\nCreator Stack</string>
+    <string name="sign_in_subtitle">Projects, AI workflows, studio pipelines, and persistent cloud history in one obsidian workspace.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="offline_banner">Offline mode — showing cached workspace data</string>
+    <string name="nav_dashboard">Home</string>
+    <string name="nav_ai">AI</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_automation">Auto</string>
+    <string name="nav_hub">Studios</string>
+    <string name="cd_nova_emblem">NOVA Creator OS emblem</string>
+    <string name="cd_nova_orb">NOVA AI Core orb</string>
+    <string name="cd_hero_studio">Futuristic dark studio glass banner</string>
+    <string name="cd_video_studio">Video studio waveform artwork</string>
+    <string name="cd_dev_studio">App development studio architecture artwork</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_settings">Open Settings</string>
+    <string name="cd_jobs">Open Job History</string>
+    <string name="cd_add_project">Create new project</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="security_keys_notice">External API secrets are never stored on device or in browser local storage. Phase 2 connects OpenAI, n8n, Storage, and YouTube through server-side secrets.</string>
+</resources>

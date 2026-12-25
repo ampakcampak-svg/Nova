@@ -1,0 +1,20 @@
+{
+  "name": "nova-creator-os-backend",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check crypto-util.mjs && node --check firestore-store.mjs && node --check n8n-adapter.mjs && node --check storage-adapter.mjs && node --check youtube-adapter.mjs && node --check ai-gateway.mjs"
+  },
+  "dependencies": {
+    "@hyperframes/producer": "^0.1.0",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2",
+    "three": "^0.172.0",
+    "zod": "^3.24.1"
+  }
+}

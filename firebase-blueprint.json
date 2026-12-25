@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Creator project record with category, lifecycle status, progress, and bounded tags.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Project title (1-120 chars)." },
+        "description": { "type": "string", "description": "Project description (0-500 chars)." },
+        "category": { "type": "string", "enum": ["VIDEO", "YOUTUBE", "APP_DEV", "AUTOMATION", "GENERAL"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "PENDING", "COMPLETED", "ARCHIVED"] },
+        "progress": { "type": "integer", "description": "Completion percentage 0-100." },
+        "tags": { "type": "array", "description": "Up to 8 short tag strings." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "title", "description", "category", "status", "progress", "tags", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Actionable task linked optionally to a project.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "projectId": { "type": "string", "description": "Optional parent project document ID or empty string." },
+        "title": { "type": "string", "description": "Task title (1-140 chars)." },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "status": { "type": "string", "enum": ["PENDING", "IN_PROGRESS", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "projectId", "title", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "Workflow": {
+      "title": "Workflow",
+      "description": "Automation workflow card. Phase 1 workflows are labeled clearly as demo workflows.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Workflow display name (1-120 chars)." },
+        "description": { "type": "string", "description": "Workflow summary (0-400 chars)." },
+        "category": { "type": "string", "enum": ["VIDEO", "YOUTUBE", "APP_DEV", "SOCIAL", "SYSTEM"] },
+        "status": { "type": "string", "enum": ["IDLE", "RUNNING", "READY", "ERROR", "PAUSED"] },
+        "demoMode": { "type": "boolean", "description": "Indicates Phase 1 demo workflow simulation." },
+        "runCount": { "type": "integer", "description": "Cumulative manual runs executed." },
+        "lastRunLabel": { "type": "string", "description": "Human-readable last execution summary." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "description", "category", "status", "demoMode", "runCount", "lastRunLabel", "createdAt", "updatedAt"]
+    },
+    "JobRecord": {
+      "title": "JobRecord",
+      "description": "Execution history log entry across AI Command, Automation, Projects, and Studios.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Job title (1-140 chars)." },
+        "source": { "type": "string", "enum": ["AI_COMMAND", "AUTOMATION", "PROJECT", "VIDEO_STUDIO", "YOUTUBE_STUDIO", "APP_DEV", "SETTINGS"] },
+        "status": { "type": "string", "enum": ["PENDING", "RUNNING", "COMPLETED", "FAILED"] },
+        "summary": { "type": "string", "description": "Job result summary (0-400 chars)." },
+        "projectId": { "type": "string", "description": "Associated project ID or empty string." },
+        "durationMs": { "type": "integer", "description": "Duration in milliseconds." },
+        "demoRun": { "type": "boolean", "description": "True when triggered by a Phase 1 demo workflow." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "title", "source", "status", "summary", "projectId", "durationMs", "demoRun", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persistent AI Command Center conversation entry with optional confirmable action metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT", "SYSTEM"] },
+        "content": { "type": "string", "description": "Message body (1-4000 chars)." },
+        "projectId": { "type": "string", "description": "Selected project context ID or empty string." },
+        "projectName": { "type": "string", "description": "Selected project context name or empty string." },
+        "suggestedActionType": { "type": "string", "enum": ["NONE", "CREATE_PROJECT", "CREATE_TASK", "LOG_JOB"] },
+        "suggestedActionTitle": { "type": "string", "description": "Proposed action title (0-160 chars)." },
+        "suggestedActionDetail": { "type": "string", "description": "Proposed action description (0-400 chars)." },
+        "actionStatus": { "type": "string", "enum": ["NONE", "PENDING_CONFIRM", "CONFIRMED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "role", "content", "projectId", "projectName", "suggestedActionType", "suggestedActionTitle", "suggestedActionDetail", "actionStatus", "createdAt", "updatedAt"]
+    },
+    "IntegrationConfig": {
+      "title": "IntegrationConfig",
+      "description": "Non-secret integration state record for OpenAI, n8n, Storage, and YouTube.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "provider": { "type": "string", "enum": ["OPENAI", "N8N", "STORAGE", "YOUTUBE"] },
+        "displayName": { "type": "string", "description": "Provider display label (1-80 chars)." },
+        "status": { "type": "string", "enum": ["DISCONNECTED", "CONNECTED", "ERROR"] },
+        "endpointHint": { "type": "string", "description": "Non-secret URL, handle, or bucket identifier (0-200 chars)." },
+        "statusMessage": { "type": "string", "description": "Honest status diagnostic message (0-300 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "provider", "displayName", "status", "endpointHint", "statusMessage", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned creator projects."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User-owned pending and completed tasks."
+    },
+    "/users/{userId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/Workflow" },
+      "description": "User-owned automation workflow definitions (Phase 1 demo mode)."
+    },
+    "/users/{userId}/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/JobRecord" },
+      "description": "User-owned job execution history and recent activity."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-owned AI Command Center conversation history."
+    },
+    "/users/{userId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/IntegrationConfig" },
+      "description": "User-owned non-secret integration configuration statuses."
+    }
+  }
+}

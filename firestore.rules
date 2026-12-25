@@ -1,0 +1,264 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBoundedTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidTagList(tags) {
+      return tags is list && tags.size() <= 8 && (tags.size() == 0 || (tags[0] is string && tags[0].size() <= 40));
+    }
+
+    function isValidProject(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'description', 'category', 'status', 'progress', 'tags', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'description', 'category', 'status', 'progress', 'tags', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.category in ['VIDEO', 'YOUTUBE', 'APP_DEV', 'AUTOMATION', 'GENERAL'] &&
+        data.status in ['ACTIVE', 'PENDING', 'COMPLETED', 'ARCHIVED'] &&
+        data.progress is int && data.progress >= 0 && data.progress <= 100 &&
+        isValidTagList(data.tags) &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidTask(data, userId) {
+      return data.keys().hasAll(['userId', 'projectId', 'title', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'projectId', 'title', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.projectId is string && data.projectId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+        data.status in ['PENDING', 'IN_PROGRESS', 'COMPLETED'] &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkflow(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'description', 'category', 'status', 'demoMode', 'runCount', 'lastRunLabel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'description', 'category', 'status', 'demoMode', 'runCount', 'lastRunLabel', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 400 &&
+        data.category in ['VIDEO', 'YOUTUBE', 'APP_DEV', 'SOCIAL', 'SYSTEM'] &&
+        data.status in ['IDLE', 'RUNNING', 'READY', 'ERROR', 'PAUSED'] &&
+        data.demoMode is bool &&
+        data.runCount is int && data.runCount >= 0 && data.runCount <= 100000 &&
+        data.lastRunLabel is string && data.lastRunLabel.size() <= 80 &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidJob(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'source', 'status', 'summary', 'projectId', 'durationMs', 'demoRun', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'source', 'status', 'summary', 'projectId', 'durationMs', 'demoRun', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.source in ['AI_COMMAND', 'AUTOMATION', 'PROJECT', 'VIDEO_STUDIO', 'YOUTUBE_STUDIO', 'APP_DEV', 'SETTINGS'] &&
+        data.status in ['PENDING', 'RUNNING', 'COMPLETED', 'FAILED'] &&
+        data.summary is string && data.summary.size() <= 400 &&
+        data.projectId is string && data.projectId.size() <= 128 &&
+        data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 86400000 &&
+        data.demoRun is bool &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'content', 'projectId', 'projectName', 'suggestedActionType', 'suggestedActionTitle', 'suggestedActionDetail', 'actionStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'role', 'content', 'projectId', 'projectName', 'suggestedActionType', 'suggestedActionTitle', 'suggestedActionDetail', 'actionStatus', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.role in ['USER', 'ASSISTANT', 'SYSTEM'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+        data.projectId is string && data.projectId.size() <= 128 &&
+        data.projectName is string && data.projectName.size() <= 120 &&
+        data.suggestedActionType in ['NONE', 'CREATE_PROJECT', 'CREATE_TASK', 'LOG_JOB'] &&
+        data.suggestedActionTitle is string && data.suggestedActionTitle.size() <= 160 &&
+        data.suggestedActionDetail is string && data.suggestedActionDetail.size() <= 400 &&
+        data.actionStatus in ['NONE', 'PENDING_CONFIRM', 'CONFIRMED', 'DISMISSED'] &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidIntegration(data, userId) {
+      return data.keys().hasAll(['userId', 'provider', 'displayName', 'status', 'endpointHint', 'statusMessage', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'provider', 'displayName', 'status', 'endpointHint', 'statusMessage', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.provider in ['OPENAI', 'N8N', 'STORAGE', 'YOUTUBE'] &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.status in ['DISCONNECTED', 'CONNECTED', 'ERROR'] &&
+        data.endpointHint is string && data.endpointHint.size() <= 200 &&
+        data.statusMessage is string && data.statusMessage.size() <= 300 &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidAutomationPlan(data, userId) {
+      return data.keys().hasAll(['userId', 'command', 'summary', 'status', 'freeTierEligible', 'estimatedResources', 'unavailableDependencies', 'stepsJson', 'executionLog', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'command', 'summary', 'status', 'freeTierEligible', 'estimatedResources', 'unavailableDependencies', 'stepsJson', 'executionLog', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.command is string && data.command.size() >= 1 && data.command.size() <= 1200 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        data.status in ['DRAFT', 'APPROVED', 'EXECUTING', 'COMPLETED', 'FAILED', 'CANCELLED'] &&
+        data.freeTierEligible is bool &&
+        data.estimatedResources is string && data.estimatedResources.size() <= 240 &&
+        data.unavailableDependencies is string && data.unavailableDependencies.size() <= 400 &&
+        data.stepsJson is string && data.stepsJson.size() >= 2 && data.stepsJson.size() <= 8000 &&
+        data.executionLog is string && data.executionLog.size() <= 2000 &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    function isValidOutputAsset(data, userId) {
+      return data.keys().hasAll(['userId', 'jobId', 'fileName', 'contentType', 'sizeBytes', 'storageProvider', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'jobId', 'fileName', 'contentType', 'sizeBytes', 'storageProvider', 'status', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.jobId is string && data.jobId.size() <= 128 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+        data.contentType is string && data.contentType.size() <= 64 &&
+        data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 524288000 &&
+        data.storageProvider in ['GCS', 'S3', 'R2', 'LOCAL', 'NONE'] &&
+        data.status in ['UPLOADED', 'PENDING', 'FAILED', 'DISCONNECTED'] &&
+        isValidBoundedTimestamp(data.createdAt) &&
+        isValidBoundedTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(projectId);
+      allow create: if isOwner(userId) && isValidId(projectId) && isValidProject(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(projectId) &&
+        isValidProject(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'status', 'progress', 'tags', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow create: if isOwner(userId) && isValidId(taskId) && isValidTask(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(taskId) &&
+        isValidTask(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'title', 'priority', 'status', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/workflows/{workflowId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(workflowId);
+      allow create: if isOwner(userId) && isValidId(workflowId) && isValidWorkflow(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(workflowId) &&
+        isValidWorkflow(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().demoMode == existing().demoMode &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'status', 'runCount', 'lastRunLabel', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(workflowId);
+    }
+
+    match /users/{userId}/jobs/{jobId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(jobId);
+      allow create: if isOwner(userId) && isValidId(jobId) && isValidJob(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(jobId) &&
+        isValidJob(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'durationMs', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(jobId);
+    }
+
+    match /users/{userId}/chatMessages/{messageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow create: if isOwner(userId) && isValidId(messageId) && isValidChatMessage(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(messageId) &&
+        isValidChatMessage(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().role == existing().role &&
+        incoming().content == existing().content &&
+        existing().actionStatus == 'PENDING_CONFIRM' &&
+        incoming().actionStatus in ['CONFIRMED', 'DISMISSED'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['actionStatus', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+
+    match /users/{userId}/integrations/{integrationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(integrationId);
+      allow create: if isOwner(userId) && isValidId(integrationId) && isValidIntegration(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(integrationId) &&
+        isValidIntegration(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().provider == existing().provider &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'status', 'endpointHint', 'statusMessage', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(integrationId);
+    }
+
+    match /users/{userId}/automationPlans/{planId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(planId);
+      allow create: if isOwner(userId) && isValidId(planId) &&
+        isValidAutomationPlan(incoming(), userId) &&
+        incoming().status == 'DRAFT';
+      allow update: if isOwner(userId) && isValidId(planId) &&
+        isValidAutomationPlan(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().command == existing().command &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stepsJson', 'executionLog', 'updatedAt']) &&
+        (
+          (existing().status == 'DRAFT' && incoming().status in ['APPROVED', 'CANCELLED', 'DRAFT']) ||
+          (existing().status == 'APPROVED' && incoming().status in ['EXECUTING', 'FAILED', 'CANCELLED', 'COMPLETED']) ||
+          (existing().status == 'EXECUTING' && incoming().status in ['COMPLETED', 'FAILED', 'CANCELLED', 'EXECUTING']) ||
+          (existing().status == 'FAILED' && incoming().status in ['APPROVED', 'CANCELLED']) ||
+          (existing().status == 'COMPLETED' && incoming().status == 'COMPLETED')
+        );
+      allow delete: if isOwner(userId) && isValidId(planId);
+    }
+
+    match /users/{userId}/outputAssets/{assetId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(assetId);
+      allow create: if isOwner(userId) && isValidId(assetId) && isValidOutputAsset(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(assetId) &&
+        isValidOutputAsset(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sizeBytes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(assetId);
+    }
+  }
+}
